@@ -291,7 +291,9 @@ def main():
                               seed=group[0] if reranker.uses_seed else None, conditions=args.conditions):
             jobs.setdefault(job["key"], job)
     jobs = list(jobs.values())
-    todo = reuse_calls(jobs, finished, load_reusable_calls(args.embeddings, args.generator), calls_path)
+    # dry-run은 재사용 기록도 파일에 쓰지 않는다
+    todo = reuse_calls(jobs, finished, load_reusable_calls(args.embeddings, args.generator),
+                       os.devnull if args.dry_run else calls_path)
     reused = sum(1 for record in finished.values() if record.get("reused"))
     print(f"호출 {len(todo)}건 (기록에 이미 있는 호출 {len(finished)}건, 그중 다른 설정에서 가져온 것 {reused}건)", flush=True)
     if args.dry_run:
