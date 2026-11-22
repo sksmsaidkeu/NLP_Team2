@@ -311,7 +311,7 @@ def main():
     print(table.round(3).to_string())
     for cond, matrix in confusion.items():
         print(f"\nConfusion Matrix ({cond}, 행=정답·열=예측, seed 합산)\n{matrix.to_string()}")
-    table.round(4).to_csv(summary_path, encoding="utf-8-sig")
+    table.round(6).to_csv(summary_path, encoding="utf-8-sig")  # make_report가 소수 3자리로 다시 반올림하므로 4자리로 자르면 이중 반올림이 생긴다
 
 
 if __name__ == "__main__":
