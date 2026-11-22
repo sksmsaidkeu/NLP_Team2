@@ -10,8 +10,8 @@
 ```
 pip install -r requirements.txt       # 결과 확인에 필요한 패키지 4개
 python eval/evaluate_retrieval.py     # 명세 ① 건물 검색 → results/retrieval_dinov2.csv
-python eval/evaluate_qa.py            # 명세 ② 예/아니오 QA → results/qa_summary_dinov2_claude-haiku-5-5.csv
-python eval/make_report.py            # 슬라이드 42 양식 표와 혼동행렬 그림 (API 호출 없음)
+python eval/evaluate_qa.py            # 명세 ② QA(예/아니오 + 주관식, 평가명세서 방식) → results/qa_summary_dinov2_claude-haiku-5-5_spec.csv
+python eval/make_report.py            # 슬라이드 42 양식 표와 예/아니오 혼동행렬 그림, _spec 기록 기준 (API 호출 없음)
 ```
 - `evaluate_retrieval.py`, `evaluate_qa.py`, `make_report.py`는 `--embeddings 이름`(기본 `dinov2`)을 받고, `evaluate_qa.py`와 `make_report.py`는 `--generator 이름`(기본 `claude-haiku-5-5`)도 받습니다. 결과 파일 이름에 이 두 이름이 붙어서 모델마다 결과가 따로 저장됩니다.
 - `evaluate_qa.py`는 `results/qa_calls_<임베딩>_<생성기>.jsonl`에 이미 있는 호출을 건너뜁니다. 지금 저장소 상태에서 그대로 실행하면 API를 호출하지 않고(API 키·torch·anthropic 불필요) 저장된 기록으로 요약만 다시 계산하며, 몇 초 걸립니다. 처음부터 다시 호출하려면 `pip install -r requirements-models.txt`를 하고 이 파일을 지우세요(입력 약 57만·출력 약 7만 토큰, `ANTHROPIC_API_KEY` 필요).
@@ -76,6 +76,8 @@ python eval/make_report.py            # 슬라이드 42 양식 표와 혼동행�
 | `qa_calls_<임베딩>_<생성기>.jsonl` | 명세 ② 호출 한 건당 기록(영상·질문·정답·예측·고른 설명·토큰). 요약과 혼동행렬의 원자료 |
 | `results_table_<임베딩>_<생성기>.csv` | 위 두 요약을 슬라이드 42 양식으로 합친 표(Seed 1~4, 평균, 표준편차, 기준선) |
 | `confusion_matrices_<임베딩>_<생성기>.png` | seed별·조건별(EchoSight·Oracle) 2×2 혼동행렬 그림 8개 |
+| `qa_summary_…_spec.csv`, `qa_calls_…_spec.jsonl` | `평가명세서.txt` 방식(예/아니오·주관식 공통 프롬프트, `singleanswer_exact_match` 채점) 결과. seed별 Acc(echo/oracle × binary/sub), 호출 기록(test, seed 0~3 합집합 1회) |
+| `results_table_…_spec.csv`, `confusion_matrices_…_spec.png` | 위 `_spec` 결과로 `make_report.py`가 만든 표와 예/아니오 혼동행렬(seed별 + seed 합산, 합산은 중복 포함). 꼬리표 없는 표·그림은 옛 프롬프트 결과로 그대로 둠 |
 | `qa_summary_v1_prompt.csv`, `qa_calls_v1_prompt.jsonl` | 프롬프트를 가이드 문구로 고치기 전의 QA 결과(비교용, 공식 결과 아님) |
 
 ## 평가 설정 (`docs/명세서.txt` 기준)
