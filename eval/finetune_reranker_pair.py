@@ -1,5 +1,8 @@
 """영상 쌍 k-fold용 재정렬기 대조학습: bge-reranker-v2-m3 + LoRA를 data/pair_splits.csv의 fold마다 따로 학습한다.
-누수 차단: fold f의 test 쌍에 나오는 영상(질의·지식 모두)과, 설명 텍스트가 그 영상들과 같은 영상은 학습 질문으로도 오답으로도 쓰지 않는다.
+누수 차단: fold f의 test 쌍에 나오는 영상(질의·지식 모두), 그 영상들과 같은 group의 영상, 설명 텍스트가 이들과 같은 영상은
+  학습 질문으로도 오답으로도 쓰지 않는다. 어댑터 lrpairg<학습률>.
+  --keep-group-leak: 같은 group 영상을 빼지 않던 이전 방식(어댑터 lrpair<학습률>, README 표의 결과). test 영상과 같은 group인데
+  설명이 달라 학습에 남는 질의 영상이 fold1 4개·fold2 1개·fold5 1개 생긴다. 다른 fold는 두 방식의 학습 데이터가 같다.
   (test 질의 영상 대부분이 같은 fold의 train 쌍에도 질의 영상으로 나오는데, qdesc DB에서 정답 텍스트 = 질의 영상 자신의 설명이라
   train 쌍을 그대로 쓰면 test의 (질문, 정답 설명) 입력을 그대로 학습하게 된다.)
 학습 질문: fold f train 쌍의 질의 영상(test 영상 제외)의 질문 4종(정답이 빈 질문 제외, evaluate_qa.questions_of).
@@ -8,13 +11,13 @@
   평가처럼 이미지 유사도(영상별 최대 코사인 유사도, 질의 영상 프레임 평균) 상위 HARD_POOL개에서 HARD개, 나머지 후보에서 무작위로 채운다.
   --same-building N(기본 0 = 위 방식 그대로): 오답 = 같은 건물(영상 경로 앞부분) 후보에서 무작위 N개 + 다른 건물 후보의 이미지 상위
   HARD_POOL개에서 SB_HARD개 + 나머지 다른 건물 무작위. 같은 건물 후보가 N개보다 적으면 모자란 만큼 다른 건물 상위 풀에서 더 뽑는다.
-  (평가 상위 5개 오답의 49%가 같은 건물인데 기본 방식은 약 21%라서 만든 옵션. 어댑터 lrpairsb<N>-<학습률>)
+  (평가 상위 5개 오답의 49%가 같은 건물인데 기본 방식은 약 21%라서 만든 옵션. 어댑터 lrpairgsb<N>-<학습률>)
 손실: -log_softmax(logits)[정답] (정답 1 + 오답 N 중 정답 고르기, InfoNCE). 로그에 에폭별 평균 손실과 정답 1등 비율(학습 질문 기준)을 남긴다.
-어댑터: reranker.ADAPTER_DIR/lrpair<학습률>/fold<f>/epoch<e>  → 재정렬기 이름 bge-ft-lrpair<학습률>-ep<e>
+어댑터: reranker.ADAPTER_DIR/lrpairg<학습률>/fold<f>/epoch<e>  → 재정렬기 이름 bge-ft-lrpairg<학습률>-ep<e>
   epoch0 = 학습 전 어댑터(LoRA B가 0이라 사전학습 모델과 같음). 같은 fp32 계산 경로의 기준선으로 쓴다.
-실행: python eval/finetune_reranker_pair.py --lr 5e-4 --epochs 4 [fold ...] [--same-building 3] [--dry]
-평가: python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpair0.0005-ep4
-      python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpair0.0005-ep4
+실행: python eval/finetune_reranker_pair.py --lr 5e-4 --epochs 4 [fold ...] [--same-building 3] [--keep-group-leak] [--dry]
+평가: python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpairg0.0005-ep4
+      python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpairg0.0005-ep4
 """
 import argparse
 import random
@@ -39,11 +42,13 @@ def building_of(video):
     return video.split("/")[0]
 
 
-def fold_items(fold, group_gt, descriptions, frames, embeddings, same_building=0):
+def fold_items(fold, group_gt, descriptions, frames, embeddings, same_building=0, keep_group_leak=False):
     """fold의 학습 질문 [(질의 영상, 질문, 정답 설명, 어려운 오답 설명 목록, 나머지 오답 설명 목록, 같은 건물 오답 설명 목록)]과
     제외한 test 영상. same_building이 0이면 같은 건물 목록은 비고 어려운/나머지는 건물 구분 없이 나눈다(기존 방식).
     0보다 크면 어려운/나머지는 다른 건물 후보만, 같은 건물 후보는 따로 담는다."""
     test_videos = set(fold.test["query"]) | set(fold.test["knowledge"])
+    if not keep_group_leak:  # group 안 쌍은 모든 순서가 있어서 group_gt[영상] = 같은 group의 다른 영상 전부
+        test_videos |= {video for test_video in sorted(test_videos) for video in group_gt.get(test_video, ())}
     # 설명 텍스트가 같은 영상이 있다(129개 중 고유 107): test 영상과 텍스트가 같은 영상도 질문·오답 모두에서 뺀다
     test_texts = set(descriptions.loc[sorted(test_videos), "place_description"])
     text_of = descriptions["place_description"]
@@ -83,15 +88,17 @@ def sample_negatives(rng, hard, rest, same, same_building):
     return negatives + rng.sample(rest, min(NEGATIVES - len(negatives), len(rest)))
 
 
-def adapter_label(learning_rate, same_building):
-    """lrpair0.0001(기존) / lrpairsb3-0.0001(--same-building 3)의 lr 뒤 부분. reranker.FINETUNED_NAME이 읽을 수 있는 형식."""
-    return FOLD_PREFIX + (f"sb{same_building}-" if same_building else "") + learning_rate_label(learning_rate)
+def adapter_label(learning_rate, same_building, keep_group_leak=False):
+    """lrpairg0.0001 / lrpairgsb3-0.0001(--same-building 3)의 lr 뒤 부분. --keep-group-leak이면 g 없이 이전 이름
+    (lrpair0.0001, lrpairsb3-0.0001). reranker.FINETUNED_NAME이 읽을 수 있는 형식."""
+    return (FOLD_PREFIX + ("" if keep_group_leak else "g") + (f"sb{same_building}-" if same_building else "")
+            + learning_rate_label(learning_rate))
 
 
-def train_fold(fold_number, items, learning_rate, epochs, torch, tools, same_building=0):
+def train_fold(fold_number, items, learning_rate, epochs, torch, tools, same_building=0, keep_group_leak=False):
     from peft import LoraConfig, get_peft_model
     tokenizer, load_base = tools
-    label = adapter_label(learning_rate, same_building)
+    label = adapter_label(learning_rate, same_building, keep_group_leak)
     torch.manual_seed(fold_number)
     rng = random.Random(fold_number)
     model = get_peft_model(load_base(), LoraConfig(r=LORA_RANK, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
@@ -144,6 +151,8 @@ def main():
     parser.add_argument("--epochs", type=int, required=True)
     parser.add_argument("--same-building", type=int, default=0,
                         help=f"오답 {NEGATIVES}개 중 같은 건물 오답 수 (기본 0 = 기존 방식)")
+    parser.add_argument("--keep-group-leak", action="store_true",
+                        help="test 영상과 같은 group의 영상을 빼지 않는 이전 방식 (기존 lrpair 어댑터 재현)")
     parser.add_argument("--dry", action="store_true", help="fold별 학습 질문 수만 세고 끝낸다")
     args = parser.parse_args()
     assert 0 <= args.same_building <= NEGATIVES - SB_HARD, f"--same-building은 0~{NEGATIVES - SB_HARD}"
@@ -151,12 +160,13 @@ def main():
     descriptions = load_descriptions()
     frames, embeddings = load_frames()
     chosen = [fold for fold in folds if not args.folds or fold.fold in args.folds]
-    print(f"어댑터: {adapter_label(args.lr, args.same_building)} → 재정렬기 이름 "
-          f"bge-ft-lr{adapter_label(args.lr, args.same_building)}-ep{args.epochs}")
+    print(f"어댑터: {adapter_label(args.lr, args.same_building, args.keep_group_leak)} → 재정렬기 이름 "
+          f"bge-ft-lr{adapter_label(args.lr, args.same_building, args.keep_group_leak)}-ep{args.epochs}")
     prepared = []
     for fold in chosen:
-        items, test_videos = fold_items(fold, group_gt, descriptions, frames, embeddings, args.same_building)
-        line = (f"fold {fold.fold}: 제외한 test 영상 {len(test_videos)}개, 학습 질의 영상 {len({i[0] for i in items})}개, "
+        items, test_videos = fold_items(fold, group_gt, descriptions, frames, embeddings, args.same_building,
+                                         args.keep_group_leak)
+        line = (f"fold {fold.fold}: 제외한 test·같은 group 영상 {len(test_videos)}개, 학습 질의 영상 {len({i[0] for i in items})}개, "
                 f"학습 질문 {len(items)}개")
         if args.same_building:
             per_query = {item[0]: item for item in items}.values()
@@ -178,7 +188,8 @@ def main():
         return AutoModelForSequenceClassification.from_pretrained(BASE_MODEL, dtype=torch.bfloat16).cuda()
 
     for number, items in prepared:
-        train_fold(number, items, args.lr, args.epochs, torch, (tokenizer, load_base), args.same_building)
+        train_fold(number, items, args.lr, args.epochs, torch, (tokenizer, load_base), args.same_building,
+                   args.keep_group_leak)
 
 
 if __name__ == "__main__":

@@ -147,14 +147,15 @@ test 영상마다 inside·outside 질문 2개(정답은 예/아니오). context�
 `video_pairs.xlsx`의 영상 쌍 282개(HEIC 제외)를 `eval/make_pair_splits.py`로 6 fold로 나눈 평가입니다(`data/pair_splits.csv`, 팀원 분할과 같은 파일). 흐름은 질의 사진 → DINOv2 영상별 최대 유사도 상위 5개 → 재정렬기로 설명 1개 → Claude입니다.
 ```
 python eval/finetune_reranker_pair.py --lr 1e-4 --epochs 4                                   # fold마다 LoRA 학습 (--dry: 학습 질문 수만)
-python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpair0.0001-ep4   # 검색 Hit@k·MRR (API 없음)
-python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpair0.0001-ep4                     # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
+python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpairg0.0001-ep4  # 검색 Hit@k·MRR (API 없음)
+python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpairg0.0001-ep4                    # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
 ```
-- 누수 차단: fold마다 test 쌍의 영상(질의·지식)과 설명이 그 영상들과 같은 영상은 학습 질문·오답 어디에도 쓰지 않습니다. 남은 한계: test 영상과 같은 group인데 설명이 달라 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있습니다.
-- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`)입니다(fold 어댑터는 fp32로 계산).
-- `--same-building 3`: 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다(`bge-ft-lrpairsb3-0.0001-ep4`).
+- 누수 차단: fold마다 test 쌍의 영상(질의·지식), 그 영상들과 같은 group의 영상, 설명이 이들과 같은 영상은 학습 질문·오답 어디에도 쓰지 않습니다(어댑터 `lrpairg…`).
+- 아래 표는 같은 group 영상을 빼기 **전** 방식(`--keep-group-leak`, 어댑터 `lrpair…`)의 결과입니다. 그 방식에서는 test 영상과 같은 group인데 설명이 달라 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있었습니다. 나머지 fold는 두 방식의 학습 데이터가 같습니다. 고친 방식으로 다시 학습·평가한 결과는 아직 없습니다.
+- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`)입니다(fold 어댑터는 fp32로 계산). `ep0`은 학습 전이라 두 방식이 같습니다.
+- `--same-building 3`: 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다(`bge-ft-lrpairgsb3-0.0001-ep4`, 표는 이전 방식 `lrpairsb3`).
 
-| 재정렬기 | Hit@1 | QA binary | QA sub |
+| 재정렬기 (이전 방식) | Hit@1 | QA binary | QA sub |
 |---|---|---|---|
 | 학습 전(`ep0`) | .367 | .703 | .402 |
 | LoRA 4에폭(`ep4`) | .379 | .705 | .424 (6 fold 모두 상승) |
