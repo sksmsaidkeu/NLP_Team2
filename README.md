@@ -142,3 +142,22 @@ test 영상마다 inside·outside 질문 2개(정답은 예/아니오). context�
 - 마리아관은 낮 영상이 6개뿐이라 test에 1개만 들어갑니다. 건물별 점수는 계산하지 않았고, 계산하더라도 마리아관은 영상 1개에 좌우됩니다.
 - 사진 3장, 설명 1개, 건물 확률/재정렬기 가중치 0.5는 임의로 정한 값이며 val로 비교하지 않았습니다.
 - temperature를 0으로 고정하지 못했고 같은 프롬프트로 반복 실행한 적도 없어서, 호출 무작위성에서 오는 오차는 재지 못했습니다. 위 표는 한 번 실행한 값입니다.
+
+## 부록: 영상 쌍 6-fold와 fold별 LoRA 재정렬기 (비공식)
+`video_pairs.xlsx`의 영상 쌍 282개(HEIC 제외)를 `eval/make_pair_splits.py`로 6 fold로 나눈 평가입니다(`data/pair_splits.csv`, 팀원 분할과 같은 파일). 흐름은 질의 사진 → DINOv2 영상별 최대 유사도 상위 5개 → 재정렬기로 설명 1개 → Claude입니다.
+```
+python eval/finetune_reranker_pair.py --lr 1e-4 --epochs 4                                   # fold마다 LoRA 학습 (--dry: 학습 질문 수만)
+python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpair0.0001-ep4   # 검색 Hit@k·MRR (API 없음)
+python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpair0.0001-ep4                     # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
+```
+- 누수 차단: fold마다 test 쌍의 영상(질의·지식)과 설명이 그 영상들과 같은 영상은 학습 질문·오답 어디에도 쓰지 않습니다. 남은 한계: test 영상과 같은 group인데 설명이 달라 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있습니다.
+- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`)입니다(fold 어댑터는 fp32로 계산).
+- `--same-building 3`: 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다(`bge-ft-lrpairsb3-0.0001-ep4`).
+
+| 재정렬기 | Hit@1 | QA binary | QA sub |
+|---|---|---|---|
+| 학습 전(`ep0`) | .367 | .703 | .402 |
+| LoRA 4에폭(`ep4`) | .379 | .705 | .424 (6 fold 모두 상승) |
+| 같은 건물 오답 3개(`sb3` ep4) | 측정 안 함 | .699 | .414 |
+
+Hit@1 차이는 fold 사이 표준편차 안이라 개선을 확인하지 못했고, QA sub만 ep4에서 일관되게 올랐습니다. 같은 test fold를 여러 방법에 반복해 쓴 결과이고, 질의끼리 완전히 독립이 아닙니다. 다른 이미지 인코더 비교(`frame_embeddings_clip/siglip/dinov2-large.npz`, `results/kfold/retrieval_qapair_<이름>_group_kfold/`)에서는 DINOv2-base보다 나은 것이 없었습니다. 이 npz들은 현재 `eval/image_embedding.py`에 없는 인코더 코드로 만든 파일입니다.

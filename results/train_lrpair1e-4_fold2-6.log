@@ -1,0 +1,27 @@
+쌍 360개 중 HEIC가 들어간 78개 제외 → 282개
+fold 2: 제외한 test 영상 52개, 학습 질의 영상 66개, 학습 질문 264개
+fold 3: 제외한 test 영상 55개, 학습 질의 영상 63개, 학습 질문 252개
+fold 4: 제외한 test 영상 51개, 학습 질의 영상 66개, 학습 질문 264개
+fold 5: 제외한 test 영상 51개, 학습 질의 영상 67개, 학습 질문 268개
+fold 6: 제외한 test 영상 53개, 학습 질의 영상 64개, 학습 질문 256개
+W1126 20:55:27.125524 12024 site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+fold 2 epoch 1/4: 평균 손실 1.9195, 정답 1등 비율 0.356, 303초, 최대 GPU 1.7GB
+fold 2 epoch 2/4: 평균 손실 1.5977, 정답 1등 비율 0.402, 297초, 최대 GPU 1.7GB
+fold 2 epoch 3/4: 평균 손실 1.4234, 정답 1등 비율 0.489, 292초, 최대 GPU 1.7GB
+fold 2 epoch 4/4: 평균 손실 1.2386, 정답 1등 비율 0.564, 304초, 최대 GPU 1.7GB
+fold 3 epoch 1/4: 평균 손실 1.8807, 정답 1등 비율 0.341, 293초, 최대 GPU 1.7GB
+fold 3 epoch 2/4: 평균 손실 1.6571, 정답 1등 비율 0.405, 287초, 최대 GPU 1.7GB
+fold 3 epoch 3/4: 평균 손실 1.4012, 정답 1등 비율 0.496, 283초, 최대 GPU 1.7GB
+fold 3 epoch 4/4: 평균 손실 1.2723, 정답 1등 비율 0.560, 283초, 최대 GPU 1.7GB
+fold 4 epoch 1/4: 평균 손실 1.8281, 정답 1등 비율 0.413, 302초, 최대 GPU 1.7GB
+fold 4 epoch 2/4: 평균 손실 1.5972, 정답 1등 비율 0.436, 303초, 최대 GPU 1.7GB
+fold 4 epoch 3/4: 평균 손실 1.3885, 정답 1등 비율 0.534, 307초, 최대 GPU 1.7GB
+fold 4 epoch 4/4: 평균 손실 1.2983, 정답 1등 비율 0.508, 301초, 최대 GPU 1.7GB
+fold 5 epoch 1/4: 평균 손실 1.8829, 정답 1등 비율 0.351, 310초, 최대 GPU 1.7GB
+fold 5 epoch 2/4: 평균 손실 1.5407, 정답 1등 비율 0.440, 313초, 최대 GPU 1.7GB
+fold 5 epoch 3/4: 평균 손실 1.4300, 정답 1등 비율 0.448, 354초, 최대 GPU 1.7GB
+fold 5 epoch 4/4: 평균 손실 1.2767, 정답 1등 비율 0.522, 347초, 최대 GPU 1.7GB
+fold 6 epoch 1/4: 평균 손실 1.7588, 정답 1등 비율 0.445, 331초, 최대 GPU 1.7GB
+fold 6 epoch 2/4: 평균 손실 1.5089, 정답 1등 비율 0.492, 291초, 최대 GPU 1.7GB
+fold 6 epoch 3/4: 평균 손실 1.3894, 정답 1등 비율 0.480, 298초, 최대 GPU 1.7GB
+fold 6 epoch 4/4: 평균 손실 1.0964, 정답 1등 비율 0.551, 297초, 최대 GPU 1.7GB

@@ -1,0 +1,7 @@
+쌍 360개 중 HEIC가 들어간 78개 제외 → 282개
+fold 1: 제외한 test 영상 50개, 학습 질의 영상 69개, 학습 질문 276개
+W1126 20:33:18.586986 31004 site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+fold 1 epoch 1/4: 평균 손실 1.8319, 정답 1등 비율 0.373, 315초, 최대 GPU 1.7GB
+fold 1 epoch 2/4: 평균 손실 1.6401, 정답 1등 비율 0.420, 314초, 최대 GPU 1.7GB
+fold 1 epoch 3/4: 평균 손실 1.4915, 정답 1등 비율 0.486, 315초, 최대 GPU 1.7GB
+fold 1 epoch 4/4: 평균 손실 1.2875, 정답 1등 비율 0.522, 333초, 최대 GPU 1.7GB

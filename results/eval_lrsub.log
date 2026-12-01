@@ -1,0 +1,21 @@
+Loading weights:   0%|          | 0/393 [00:00<?, ?it/s]Loading weights:   2%|▏         | 9/393 [00:00<00:23, 16.45it/s]Loading weights: 100%|██████████| 393/393 [00:00<00:00, 681.38it/s]
+호출 688건 (기록에 이미 있는 호출 560건, 그중 다른 설정에서 가져온 것 560건)
+누적 토큰 입력 1,113,181 / 출력 175,794
+      Acc(echo,binary)  Acc(echo,sub)  Acc(oracle,binary)  Acc(oracle,sub)  sub 영상 수  픽 건물 정답률
+seed                                                                                          
+0                0.699          0.359                 NaN              NaN      26.0     0.843
+1                0.571          0.244                 NaN              NaN      26.0     0.808
+2                0.718          0.308                 NaN              NaN      26.0     0.859
+3                0.641          0.288                 NaN              NaN      26.0     0.795
+mean             0.657          0.300                 NaN              NaN      26.0     0.826
+std              0.057          0.041                 NaN              NaN       0.0     0.026
+
+Confusion Matrix (echo, 행=정답·열=예측, seed 합산)
+       예  아니오  기타
+예    132  142  29
+아니오   22  278  21
+
+Confusion Matrix (oracle, 행=정답·열=예측, seed 합산)
+     예  아니오  기타
+예    0    0   0
+아니오  0    0   0

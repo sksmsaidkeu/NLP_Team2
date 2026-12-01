@@ -19,10 +19,11 @@ MAX_LENGTH = 512
 # 미세조정 어댑터는 용량이 작지만 OneDrive 동기화·git에 올라가지 않도록 저장소 밖에 둔다.
 ADAPTER_DIR = os.environ.get("RERANKER_ADAPTER_DIR", os.path.join(os.path.expanduser("~"), "reranker_adapters"))
 FINETUNED_NAME = re.compile(r"bge-ft-lr(?P<lr>[0-9a-z.-]+)-ep(?P<epoch>\d+)")  # b2는 lr 앞에 sm/bce가 붙는다: bge-ft-lrsm0.0005-ep4
+FOLD_PREFIX = "pair"  # 영상 쌍 fold별 어댑터(finetune_reranker_pair.py): bge-ft-lrpair0.0005-ep4 → lrpair0.0005/fold<f>/epoch4
 
 
-def adapter_path(learning_rate, seed, epoch):
-    return os.path.join(ADAPTER_DIR, f"lr{learning_rate}", f"seed{seed}", f"epoch{epoch}")
+def adapter_path(learning_rate, seed, epoch, unit="seed"):
+    return os.path.join(ADAPTER_DIR, f"lr{learning_rate}", f"{unit}{seed}", f"epoch{epoch}")
 
 
 class BgeReranker:
@@ -57,6 +58,10 @@ class FinetunedBgeReranker:
         match = FINETUNED_NAME.fullmatch(name)
         assert match, f"이름 형식: bge-ft-lr<학습률>-ep<에폭> (받은 값: {name})"
         self.name, self.learning_rate, self.epoch = name, match["lr"], int(match["epoch"])
+        # fold별 어댑터면 uses_fold: k-fold 평가가 fold마다 self.fold를 정하고 부른다(seed 인자는 쓰지 않는다)
+        self.uses_fold = self.learning_rate.startswith(FOLD_PREFIX)
+        self.uses_seed = not self.uses_fold
+        self.unit, self.fold = ("fold" if self.uses_fold else "seed"), None
 
     def load(self):
         if self.model is None:
@@ -64,12 +69,15 @@ class FinetunedBgeReranker:
             from transformers import AutoModelForSequenceClassification, AutoTokenizer
             self.torch = torch
             self.tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
-            self.base = AutoModelForSequenceClassification.from_pretrained(BASE_MODEL, dtype=torch.bfloat16).cuda()
+            # fold 어댑터는 fp32로 계산한다: 상위 5개 점수가 거의 같을 때 bf16·fp16 반올림 차이가 minmax로 커져 픽이 바뀐다
+            # (학습 안 한 어댑터도 fp16 bge와 픽이 달라짐). 기준선은 같은 경로의 ep0(학습 전 어댑터)로 잡는다.
+            dtype = torch.float32 if self.uses_fold else torch.bfloat16
+            self.base = AutoModelForSequenceClassification.from_pretrained(BASE_MODEL, dtype=dtype).cuda()
             self.model = False  # 첫 score에서 seed의 어댑터를 붙인다
 
     def use_seed(self, seed):
         from peft import PeftModel
-        path, adapter = adapter_path(self.learning_rate, seed, self.epoch), f"seed{seed}"
+        path, adapter = adapter_path(self.learning_rate, seed, self.epoch, self.unit), f"{self.unit}{seed}"
         if self.model is False:
             self.model = PeftModel.from_pretrained(self.base, path, adapter_name=adapter)
         elif adapter not in self.model.peft_config:
@@ -77,8 +85,10 @@ class FinetunedBgeReranker:
         self.model.set_adapter(adapter)
         self.model.eval()
 
-    def score(self, photo, question, texts, seed):
-        self.use_seed(seed)
+    def score(self, photo, question, texts, seed=None):
+        number = self.fold if self.uses_fold else seed
+        assert number is not None, f"{self.name}: {self.unit} 번호가 없다 (fold 어댑터는 *_kfold.py에서만 쓴다)"
+        self.use_seed(number)
         scores = []
         for start in range(0, len(texts), self.batch_size):
             chunk = texts[start:start + self.batch_size]

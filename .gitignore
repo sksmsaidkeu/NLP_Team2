@@ -13,3 +13,6 @@ data/마리아/
 data/밤비노/
 data/비루투스/
 data/학생회관/
+
+# k-fold 평가의 샘플별 예측(용량이 커서 올리지 않음, 저장된 호출 기록으로 다시 만들 수 있음)
+results/kfold/*/predictions.pkl
