@@ -143,22 +143,32 @@ test 영상마다 inside·outside 질문 2개(정답은 예/아니오). context�
 - 사진 3장, 설명 1개, 건물 확률/재정렬기 가중치 0.5는 임의로 정한 값이며 val로 비교하지 않았습니다.
 - temperature를 0으로 고정하지 못했고 같은 프롬프트로 반복 실행한 적도 없어서, 호출 무작위성에서 오는 오차는 재지 못했습니다. 위 표는 한 번 실행한 값입니다.
 
-## 부록: 영상 쌍 6-fold와 fold별 LoRA 재정렬기 (비공식)
+## 부록: 영상 쌍 6-fold와 fold별 학습 실험 (비공식)
 `video_pairs.xlsx`의 영상 쌍 282개(HEIC 제외)를 `eval/make_pair_splits.py`로 6 fold로 나눈 평가입니다(`data/pair_splits.csv`, 팀원 분할과 같은 파일). 흐름은 질의 사진 → DINOv2 영상별 최대 유사도 상위 5개 → 재정렬기로 설명 1개 → Claude입니다.
 ```
-python eval/finetune_reranker_pair.py --lr 1e-4 --epochs 4                                   # fold마다 LoRA 학습 (--dry: 학습 질문 수만)
+python eval/finetune_reranker_pair.py --lr 1e-4 --epochs 4                                   # fold마다 재정렬기 LoRA 학습 (--dry: 학습 질문 수만)
+python eval/train_projection_pair.py                                                         # fold마다 DINOv2 위 투영층 학습 (CPU 약 1분)
 python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpairg0.0001-ep4  # 검색 Hit@k·MRR (API 없음)
 python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpairg0.0001-ep4                    # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
+python eval/evaluate_qa_pair_kfold.py --embeddings dinov2proj-r32 --reranker bge-ft-lrpairg0.0001-ep4   # 투영층 + 재정렬기
+python eval/evaluate_qa_pair_kfold.py --embeddings dinov2proj-r32 --no-rerank                           # 투영층만 (이미지 1위)
 ```
-- 누수 차단: fold마다 test 쌍의 영상(질의·지식), 그 영상들과 같은 group의 영상, 설명이 이들과 같은 영상은 학습 질문·오답 어디에도 쓰지 않습니다(어댑터 `lrpairg…`).
-- 아래 표는 같은 group 영상을 빼기 **전** 방식(`--keep-group-leak`, 어댑터 `lrpair…`)의 결과입니다. 그 방식에서는 test 영상과 같은 group인데 설명이 달라 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있었습니다. 나머지 fold는 두 방식의 학습 데이터가 같습니다. 고친 방식으로 다시 학습·평가한 결과는 아직 없습니다.
-- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`)입니다(fold 어댑터는 fp32로 계산). `ep0`은 학습 전이라 두 방식이 같습니다.
-- `--same-building 3`: 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다(`bge-ft-lrpairgsb3-0.0001-ep4`, 표는 이전 방식 `lrpairsb3`).
+- 누수 차단: fold마다 test 쌍의 영상(질의·지식), 그 영상들과 같은 group의 영상, 설명이 이들과 같은 영상은 학습에 쓰지 않습니다(재정렬기 `lrpairg…`, 투영층 모두). 이전 방식(`--keep-group-leak`, `lrpair…`)은 같은 group 영상을 빼지 않아 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있었습니다.
+- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`, fold 어댑터는 fp32로 계산)입니다. `--same-building 3`은 학습 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다.
+- 투영층: 고정된 DINOv2 임베딩 x에 `z = normalize(x + B·A·x)`(A 1536→32, B 32→1536, B는 0으로 시작해 학습 전 = DINOv2)를 fold마다 학습합니다. 같은 group의 다른 영상 프레임을 정답으로 하는 대조학습이고, 에폭은 학습 group 20%를 뗀 내부 검증으로 고릅니다(fold 1~6: 4/0/22/7/16/22). 결과 `data/frame_embeddings_dinov2proj-r32_fold<f>.npz`는 용량 때문에 올리지 않았고, 같은 명령으로 똑같이 다시 만들어집니다(seed = fold). 학습 0에폭(`--max-epochs 0`)으로 만든 임베딩이 DINOv2와 검색 순위가 같은 것을 확인했습니다.
 
-| 재정렬기 (이전 방식) | Hit@1 | QA binary | QA sub |
+| 구성 (6 fold 평균) | Hit@1 | QA binary | QA sub |
 |---|---|---|---|
-| 학습 전(`ep0`) | .367 | .703 | .402 |
-| LoRA 4에폭(`ep4`) | .379 | .705 | .424 (6 fold 모두 상승) |
-| 같은 건물 오답 3개(`sb3` ep4) | 측정 안 함 | .699 | .414 |
+| 이미지 1위만 (재정렬 없음) | .378 | .665 | .351 |
+| 재정렬기 학습 전(`ep0`) | .367 | .703 | .402 |
+| LoRA 4에폭, 이전 방식(`lrpair` ep4) | .379 | .705 | .424 |
+| 같은 건물 오답 3개, 이전 방식(`lrpairsb3` ep4) | .371 | .699 | .414 |
+| LoRA 4에폭, 누수 고친 방식(`lrpairg` ep4) | .375 | .701 | .423 |
+| 투영층만 (재정렬 없음) | .372 | .666 | .353 |
+| 투영층 + `lrpairg` ep4 | .372 | .703 | .434 |
 
-Hit@1 차이는 fold 사이 표준편차 안이라 개선을 확인하지 못했고, QA sub만 ep4에서 일관되게 올랐습니다. 같은 test fold를 여러 방법에 반복해 쓴 결과이고, 질의끼리 완전히 독립이 아닙니다. 다른 이미지 인코더 비교(`frame_embeddings_clip/siglip/dinov2-large.npz`, `results/kfold/retrieval_qapair_<이름>_group_kfold/`)에서는 DINOv2-base보다 나은 것이 없었습니다. 이 npz들은 현재 `eval/image_embedding.py`에 없는 인코더 코드로 만든 파일입니다.
+- 재정렬기 자체(이미지 1위만 → `ep0`)가 sub +5.1%p, binary +3.7%p로 가장 큰 차이를 냈습니다(둘 다 6 fold 모두 상승).
+- LoRA 학습(`ep0` → `lrpairg` ep4)은 sub +2.1%p(95% 구간 +0.7~+3.5, 5/6 fold), binary와 Hit@1은 차이가 없었습니다. 누수를 고쳐도 이전 방식(+2.2%p)과 같았습니다.
+- 투영층은 재정렬 없이는 차이가 없었고(sub +0.3%p, 구간 −0.5~+1.1), `lrpairg`와 함께 쓰면 sub +1.2%p(구간 +0.2~+2.3, 오른 fold 4개·같은 fold 1개·내린 fold 1개)였습니다. 오름폭의 대부분이 fold 6(+4.5%p)이고, 미리 정한 기준(6 fold 중 5개 이상 상승)에 하나 모자랍니다.
+- 95% 구간은 fold 안에서 질의 영상을 다시 뽑는 bootstrap입니다. 같은 test fold를 여러 방법에 반복해 쓴 결과이고, 질의끼리 완전히 독립이 아닙니다. Hit@1 차이는 모두 fold 사이 표준편차 안입니다.
+- 다른 이미지 인코더(`frame_embeddings_clip/siglip/dinov2-large.npz`, `results/kfold/retrieval_qapair_<이름>_group_kfold/`)는 DINOv2-base보다 나은 것이 없었습니다. 이 npz들은 현재 `eval/image_embedding.py`에 없는 인코더 코드로 만든 파일입니다.

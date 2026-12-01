@@ -1,0 +1,15 @@
+쌍 360개 중 HEIC가 들어간 78개 제외 → 282개
+어댑터: pairg0.0001 → 재정렬기 이름 bge-ft-lrpairg0.0001-ep4
+fold 1: 제외한 test·같은 group 영상 54개, 학습 질의 영상 65개, 학습 질문 260개
+fold 2: 제외한 test·같은 group 영상 54개, 학습 질의 영상 65개, 학습 질문 260개
+fold 5: 제외한 test·같은 group 영상 53개, 학습 질의 영상 66개, 학습 질문 264개
+W1201 15:06:27.448297 9628 site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+fold 1 epoch 1/4: 평균 손실 1.8355, 정답 1등 비율 0.362, 299초, 최대 GPU 1.7GB
+fold 1 epoch 2/4: 평균 손실 1.6314, 정답 1등 비율 0.408, 308초, 최대 GPU 1.7GB
+fold 1 epoch 3/4: 평균 손실 1.4140, 정답 1등 비율 0.496, 305초, 최대 GPU 1.7GB
+fold 1 epoch 4/4: 평균 손실 1.4072, 정답 1등 비율 0.515, 299초, 최대 GPU 1.7GB
+fold 2 epoch 1/4: 평균 손실 1.8310, 정답 1등 비율 0.342, 301초, 최대 GPU 1.7GB
+fold 2 epoch 2/4: 평균 손실 1.6563, 정답 1등 비율 0.404, 303초, 최대 GPU 1.7GB
+fold 2 epoch 3/4: 평균 손실 1.3568, 정답 1등 비율 0.496, 300초, 최대 GPU 1.7GB
+fold 2 epoch 4/4: 평균 손실 1.2557, 정답 1등 비율 0.527, 300초, 최대 GPU 1.7GB
+fold 5 epoch 1/4: 평균 손실 1.8355, 정답 1등 비율 0.356, 315초, 최대 GPU 1.7GB

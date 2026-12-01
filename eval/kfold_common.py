@@ -71,17 +71,19 @@ def rerank_by_fold(reranker, folds, samples, run):
 
 def ranked_videos(samples, frames, embeddings, top=None):
     """샘플마다 exclude를 뺀 영상의 순서와 최대 코사인 유사도 (내림차순, 동점은 영상 이름순 = _all과 같은 정렬). top이 있으면 상위 top개만.
-    영상 점수는 프레임마다 한 번만 계산한다."""
+    영상 점수는 프레임마다 한 번만 계산한다. embeddings가 {fold: 행렬}(fold별 학습 임베딩)이면 샘플의 fold 행렬을 쓴다."""
     frame_video = frames.video_id.to_numpy()
     videos = np.array(sorted(set(frame_video)))
     of_frame = {}
     orders, similarities = [], []
-    for frame_index, exclude in zip(samples.frame_index, samples.exclude):
-        if frame_index not in of_frame:
-            scores = video_max_scores(embeddings[[frame_index]] @ embeddings.T, frame_video, videos)[0]
+    for fold, frame_index, exclude in zip(samples.fold, samples.frame_index, samples.exclude):
+        key = (fold, frame_index) if isinstance(embeddings, dict) else frame_index
+        if key not in of_frame:
+            matrix = embeddings[fold] if isinstance(embeddings, dict) else embeddings
+            scores = video_max_scores(matrix[[frame_index]] @ matrix.T, frame_video, videos)[0]
             order = np.argsort(-scores, kind="stable")
-            of_frame[frame_index] = (list(videos[order]), [float(scores[i]) for i in order])
-        order, scores = of_frame[frame_index]
+            of_frame[key] = (list(videos[order]), [float(scores[i]) for i in order])
+        order, scores = of_frame[key]
         keep = [i for i, video in enumerate(order) if video not in exclude][:top]
         orders.append([order[i] for i in keep])
         similarities.append([scores[i] for i in keep])

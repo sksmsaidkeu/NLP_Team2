@@ -32,8 +32,26 @@ def load_splits():
     return pd.read_csv(os.path.join(DATA_DIR, "splits.csv"))
 
 
+def fold_embeddings_path(name, fold):
+    return os.path.join(DATA_DIR, f"frame_embeddings_{name}_fold{fold}.npz")
+
+
 def load_frames(embeddings_name=DEFAULT_EMBEDDINGS):
-    archive = np.load(embeddings_path(embeddings_name))
+    """(프레임 표, 임베딩). fold마다 따로 학습한 임베딩(frame_embeddings_<이름>_fold<f>.npz, train_projection_pair.py)이면
+    임베딩 자리에 {fold: 행렬}을 돌려준다 (k-fold 평가의 kfold_common.ranked_videos만 받는다)."""
+    if not os.path.exists(embeddings_path(embeddings_name)) and os.path.exists(fold_embeddings_path(embeddings_name, 1)):
+        by_fold, fold = {}, 1
+        while os.path.exists(fold_embeddings_path(embeddings_name, fold)):
+            frames, by_fold[fold] = _load_archive(fold_embeddings_path(embeddings_name, fold))
+            fold += 1
+        base_frames, _ = load_frames(DEFAULT_EMBEDDINGS)
+        assert frames.equals(base_frames), "fold별 임베딩의 프레임 순서가 기본 임베딩과 다르다"
+        return frames, by_fold
+    return _load_archive(embeddings_path(embeddings_name))
+
+
+def _load_archive(path):
+    archive = np.load(path)
     frames = pd.DataFrame({"video_id": archive["video_id"], "frame_idx": archive["frame_idx"]})
     embeddings = archive["embeddings"]
     assert embeddings.ndim == 2 and len(embeddings) == len(frames), "embeddings는 (프레임 수, 차원) 모양이어야 한다"

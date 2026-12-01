@@ -1,0 +1,32 @@
+쌍 360개 중 HEIC가 들어간 78개 제외 → 282개
+fold 6개, 샘플 [1580, 1512, 1560, 1460, 1496, 1428], test 질의 영상 [37, 37, 37, 36, 35, 34], 상위 4개 안에 정답이 있는 샘플 0.598
+생성기 호출 259건 (기록에 이미 있는 호출 3245건)
+배치 msgbatch_01VsqaWvCtzX9oYJ3JGEm4EM 생성 (요청 259건)
+  20:05:50 in_progress: 처리 중 259, 성공 0, 실패 0
+  20:06:50 in_progress: 처리 중 259, 성공 0, 실패 0
+  20:07:51 in_progress: 처리 중 259, 성공 0, 실패 0
+누적 토큰 입력 6,048,706 / 출력 644,961
+QA dinov2proj-r32 재정렬 없음(max) — fold 6개의 mean ± std (std는 fold 사이 표본 표준편차)
+      Acc(echo,binary)  Acc(echo,sub) Acc(oracle,binary) Acc(oracle,sub)          픽 성공률       top4 포함률  질의 영상(fold 평균)  sub 영상(fold 평균)  fold 수
+row                                                                                                                                            
+김수환      0.400 ± 0.190  0.024 ± 0.037      0.379 ± 0.202   0.083 ± 0.105  0.498 ± 0.283  0.734 ± 0.156             4.5              4.5       6
+니콜스      0.657 ± 0.154  0.335 ± 0.082      0.704 ± 0.178   0.350 ± 0.039  0.421 ± 0.222  0.662 ± 0.168             4.3              4.3       6
+다솔       0.543 ± 0.240  0.236 ± 0.149      0.726 ± 0.184   0.322 ± 0.093  0.233 ± 0.145  0.509 ± 0.256             4.5              4.5       6
+마리아      0.450 ± 0.180  0.131 ± 0.117      0.639 ± 0.127   0.222 ± 0.255  0.265 ± 0.235  0.612 ± 0.112             2.3              2.3       3
+밤비노      0.657 ± 0.155  0.460 ± 0.199      0.846 ± 0.126   0.678 ± 0.200  0.463 ± 0.124  0.676 ± 0.209             4.2              4.2       6
+비루투스     0.787 ± 0.071  0.257 ± 0.186      0.833 ± 0.211   0.694 ± 0.272  0.230 ± 0.188  0.585 ± 0.333             2.5              2.5       6
+중앙도서관    0.811 ± 0.128  0.506 ± 0.075      0.972 ± 0.034   0.653 ± 0.101  0.194 ± 0.148  0.475 ± 0.197             6.8              6.8       6
+학생회관     0.796 ± 0.088  0.521 ± 0.184      0.986 ± 0.034   0.855 ± 0.033  0.419 ± 0.214  0.615 ± 0.166             8.0              8.0       6
+all      0.666 ± 0.093  0.353 ± 0.107      0.794 ± 0.086   0.534 ± 0.057  0.372 ± 0.043  0.601 ± 0.042            36.0             36.0       6
+
+Confusion Matrix (echo, binary, 모든 fold 합, 행=정답·열=예측)
+        예   아니오   기타
+예    1159  1138  155
+아니오   100  1883   83
+
+Confusion Matrix (oracle, binary, 모든 fold 합, 행=정답·열=예측)
+       예  아니오  기타
+예    160   75   3
+아니오    6  184   4
+저장: C:\Users\happy\AppData\Local\Temp\claude\7d3c155e76ba2f69\8ed50f4e-bcec-4a6d-a52a-45059b98c8d5\scratchpad\wt-sub-qa-park\results\qa_pair_summary_dinov2proj-r32_claude-haiku-5-5_spec_max_qdesc_group_kfold.csv
+      C:\Users\happy\AppData\Local\Temp\claude\7d3c155e76ba2f69\8ed50f4e-bcec-4a6d-a52a-45059b98c8d5\scratchpad\wt-sub-qa-park\results\kfold\qa_pair_summary_dinov2proj-r32_claude-haiku-5-5_spec_max_qdesc_group_kfold (folds.csv, fold<n>.csv, predictions.pkl)
