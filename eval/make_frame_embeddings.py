@@ -1,5 +1,5 @@
 """영상에서 프레임을 뽑아 data/frames.csv를 만들고, 프레임 임베딩을 data/frame_embeddings_<이름>.npz로 저장한다 (평가에 쓰는 영상 129개만).
-실행: python eval/make_frame_embeddings.py [--name evaclip] [--videos-dir data]
+실행: python eval/make_frame_embeddings.py [--model evaclip|dinov2] [--name 이름] [--videos-dir data]
 이미 뽑은 프레임 이미지(data/frames)는 다시 뽑지 않고 그대로 쓴다.
 """
 import argparse
@@ -11,7 +11,9 @@ import numpy as np
 import cv2
 
 from data_loading import DATA_DIR, embeddings_path, load_splits
-from image_embedding import EVACLIP
+import image_embedding
+
+ENCODERS = {"evaclip": "EVACLIP", "dinov2": "DINOv2"}  # 모델 이름 → image_embedding의 클래스 (image_embedding.py가 torch를 부르므로 pandas 뒤에 import)
 
 VIDEO_EXTENSIONS = (".mp4", ".mov")
 SECONDS_PER_FRAME = 1.0
@@ -93,7 +95,8 @@ def load_or_make_frames_table(splits, args):
 
 def main():
     parser = argparse.ArgumentParser(description="영상에서 프레임을 뽑고 프레임 임베딩 계산")
-    parser.add_argument("--name", default="evaclip", help="임베딩 이름: data/frame_embeddings_<이름>.npz")
+    parser.add_argument("--model", default="evaclip", choices=ENCODERS, help="이미지 인코더 (평가의 기본 임베딩은 dinov2)")
+    parser.add_argument("--name", default=None, help="임베딩 이름: data/frame_embeddings_<이름>.npz (기본: --model 값)")
     parser.add_argument("--videos-dir", default=DATA_DIR, help="영상이 들어 있는 폴더(하위 폴더까지 찾음)")
     parser.add_argument("--frames-dir", default=os.path.join(DATA_DIR, "frames"))
     parser.add_argument("--frames-csv", default=os.path.join(DATA_DIR, "frames.csv"))
@@ -105,9 +108,9 @@ def main():
     assert set(frames.video_id) == set(splits.video_id), "frames.csv에 없는 평가 영상이 있다"
 
     image_paths = [os.path.join(args.frames_dir, path) for path in frames.frame_path]
-    embeddings = EVACLIP().transform(image_paths).astype(np.float32)
+    embeddings = getattr(image_embedding, ENCODERS[args.model])().transform(image_paths).astype(np.float32)
 
-    out_path = embeddings_path(args.name)
+    out_path = embeddings_path(args.name or args.model)
     np.savez_compressed(out_path, embeddings=embeddings, video_id=frames.video_id.to_numpy(str),
                         frame_idx=frames.frame_idx.to_numpy(int))
     print(f"저장: {out_path}  {embeddings.shape}")

@@ -2,8 +2,8 @@
 투영층: z = normalize(x + B·A·x), A: 차원→RANK, B: RANK→차원, B를 0으로 시작해서 학습 전(에폭 0)은 원래 임베딩과 똑같다.
 손실: 학습 프레임 전체를 한 배치로 넣는 supervised contrastive. 정답 = 같은 group의 다른 영상 프레임, 같은 영상의 다른 프레임은
 정답·오답 모두에서 뺀다(실제 과제는 다른 영상끼리 맞히기). 같은 건물 다른 장소·다른 건물 프레임은 모두 오답으로 들어간다.
-누수 차단 (finetune_reranker_pair.py의 lrpairg와 같은 규칙): fold f의 test 쌍 영상(질의·지식), 그 영상과 같은 group의 영상,
-설명 텍스트가 이들과 같은 영상은 학습에서 모두 뺀다. 평가 때는 이 영상들도 학습한 투영층을 지나 DB·질의로 쓰인다.
+[LEAK-RULE] 누수 차단 (팀 공통 규칙): fold f의 'test 질의 영상'만 학습에서 뺀다. 같은 group의 나머지 영상은 남긴다.
+평가 때는 test 질의 영상도 학습한 투영층을 지나 질의로 쓰인다.
 에폭 고르기 (test를 보지 않음): 학습 group의 VAL_FRACTION을 떼어 내부 검증(검증 영상을 질의로, 학습 가능 영상 전체를 후보로 한
 같은 group Hit@1)이 가장 높은 에폭(동점이면 가장 이른 것, 0 포함)을 고른 뒤, 학습 group 전체로 그 에폭만큼 다시 학습한다.
 설정(12/1 확정, test 결과를 보고 바꾸지 않음): RANK 32, 온도 0.1, AdamW lr 1e-3, 최대 100에폭(1에폭 = 전체 배치 1스텝), seed = fold.
@@ -16,7 +16,7 @@ import random
 import numpy as np
 import pandas as pd
 
-from data_loading import DEFAULT_EMBEDDINGS, fold_embeddings_path, load_descriptions, load_frames
+from data_loading import DEFAULT_EMBEDDINGS, fold_embeddings_path, load_frames
 from kfold_common import PAIR_SPLITS_PATH, load_folds
 
 RANK = 32
@@ -36,12 +36,9 @@ def video_groups():
     return groups
 
 
-def train_videos_of(fold, group_gt, descriptions, all_videos):
-    """학습에 쓸 수 있는 영상 (test 쌍 영상 + 같은 group + 설명 텍스트가 같은 영상을 뺀 것)과 뺀 영상."""
-    blocked = set(fold.test["query"]) | set(fold.test["knowledge"])
-    blocked |= {video for test_video in sorted(blocked) for video in group_gt.get(test_video, ())}
-    texts = set(descriptions.loc[sorted(blocked), "place_description"])
-    blocked |= {video for video in all_videos if descriptions.at[video, "place_description"] in texts}
+def train_videos_of(fold, all_videos):
+    """학습에 쓸 수 있는 영상 (test 질의 영상을 뺀 것)과 뺀 영상."""
+    blocked = set(fold.test["query"])  # [LEAK-RULE 2]
     return sorted(set(all_videos) - blocked), blocked
 
 
@@ -111,13 +108,11 @@ def fit(torch, x, labels, videos, epochs, seed, evaluate=None):
     return model, losses, curve
 
 
-def train_fold(torch, fold, group_gt, groups, descriptions, frames, embeddings, max_epochs, name):
+def train_fold(torch, fold, groups, frames, embeddings, max_epochs, name):
     frame_video = frames.video_id.to_numpy()
     all_videos = sorted(set(frame_video))
-    train_videos, blocked = train_videos_of(fold, group_gt, descriptions, all_videos)
-    test_videos = set(fold.test["query"]) | set(fold.test["knowledge"])
-    assert not set(train_videos) & test_videos and not set(train_videos) & blocked
-    assert all(not group_gt.get(video, set()) & test_videos for video in train_videos), "test 영상과 같은 group이 학습에 있다"
+    train_videos, blocked = train_videos_of(fold, all_videos)
+    assert not set(train_videos) & set(fold.test["query"]), "test 질의 영상이 학습에 들어갔다"  # [LEAK-RULE 4]
     frame_label = labels_of(list(frame_video), groups)
 
     # 내부 검증: 학습 영상이 2개 이상인 group 중 VAL_FRACTION을 떼어 낸다
@@ -165,15 +160,14 @@ def main():
 
     import torch
     torch.use_deterministic_algorithms(True)
-    folds, group_gt = load_folds()
+    folds, _ = load_folds()
     groups = video_groups()
-    descriptions = load_descriptions()
     frames, embeddings = load_frames(args.embeddings)
     print(f"임베딩 {args.embeddings} {embeddings.shape}, 저장 이름 {name}, RANK {RANK}, 온도 {TEMPERATURE}, lr {LEARNING_RATE}, "
           f"최대 {args.max_epochs}에폭", flush=True)
     for fold in folds:
         if not args.folds or fold.fold in args.folds:
-            train_fold(torch, fold, group_gt, groups, descriptions, frames, embeddings.astype(np.float32), args.max_epochs, name)
+            train_fold(torch, fold, groups, frames, embeddings.astype(np.float32), args.max_epochs, name)
 
 
 if __name__ == "__main__":

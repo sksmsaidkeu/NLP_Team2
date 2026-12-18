@@ -2,4 +2,5 @@
 numpy>=1.24
 pandas>=2.0
 scikit-learn>=1.3     # stratified split in make_splits.py
+openpyxl>=3.1        # reads video_pairs.xlsx (pair k-fold evaluation and splits)
 matplotlib>=3.7       # confusion-matrix figure; Korean font: Malgun Gothic (Windows) / AppleGothic (Mac) / NanumGothic (Linux)

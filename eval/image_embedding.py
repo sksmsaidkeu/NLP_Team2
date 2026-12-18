@@ -70,3 +70,31 @@ class EVACLIP:
         return np.concatenate(outputs, axis=0)
 
 
+
+
+class DINOv2:
+    """DINOv2-base 이미지 인코더(평가에 쓰는 frame_embeddings_dinov2.npz를 만든 방식).
+    정사각 흰색 패딩 → [CLS | 패치 평균]을 각각 단위벡터로 만든 뒤 이어 붙여 1536차원 단위벡터."""
+    NAME = "facebook/dinov2-base"
+
+    def __init__(self, device="cuda" if torch.cuda.is_available() else "cpu"):
+        from transformers import AutoImageProcessor
+        self.device = device
+        self.processor = AutoImageProcessor.from_pretrained(self.NAME)
+        self.model = AutoModel.from_pretrained(self.NAME).to(device).eval()
+        self.dtype = torch.float16 if device == "cuda" else torch.float32  # ponytail: CPU는 fp16이 느리고 불안정해 fp32
+        self.model.to(self.dtype)
+
+    @staticmethod
+    def _unit(x):
+        return x / np.linalg.norm(x, axis=1, keepdims=True)
+
+    @torch.no_grad()
+    def transform(self, paths, batch_size=32):
+        outputs = []
+        for start in tqdm(range(0, len(paths), batch_size)):
+            images = [pad_square(Image.open(p)) for p in paths[start:start + batch_size]]
+            pixels = self.processor(images=images, return_tensors="pt")["pixel_values"].to(self.device, self.dtype)
+            hidden = self.model(pixel_values=pixels).last_hidden_state.float().cpu().numpy()
+            outputs.append(np.hstack([self._unit(hidden[:, 0]), self._unit(hidden[:, 1:].mean(1))]) / np.sqrt(2))
+        return np.concatenate(outputs, axis=0)

@@ -1,14 +1,27 @@
 # 캠퍼스 건물 질의응답 — 평가 코드 (Team2)
 
 가톨릭대학교 성심교정 건물 사진과 질문으로 답을 찾는 멀티모달 RAG 프로젝트의 **명세 평가 코드**입니다(`docs/명세서.txt`, 가이드 슬라이드 기준).
-실제 동작하는 데모(건물 식별·검색·답변 앱, DB 구축 스크립트)와 이전 보충 분석 코드는 이 저장소에 없고 별도로 보관합니다.
+실제 동작하는 데모(Chroma·건물 식별·검색·답변 앱, DB 구축 스크립트)와 이전 보충 분석 코드는 이 저장소에 없고 별도로 보관합니다.
 
-이 저장소의 평가는 Docker·Chroma·DINOv2 모델·원본 영상 없이 `data/`의 파일만으로 재현됩니다. 재정렬기 모델(bge-reranker-v2-m3)만 처음 실행할 때 내려받으며, 호출을 새로 만들 때는 GPU가 없으면 느립니다.
-시험한 환경: Windows 11, Python 3.10. 새 가상환경에서 `requirements.txt`만 설치해 위 "실행 방법"의 4개 명령이 되는 것을 확인했습니다. Mac/Linux, 그리고 `requirements-models.txt`를 새 환경에 설치하는 것은 시험하지 못했습니다.
+공식 평가(명세 ①②)는 Docker·Chroma·DINOv2 모델·원본 영상 없이 `data/`의 파일만으로 재현됩니다. 재정렬기 모델(bge-reranker-v2-m3)만 처음 실행할 때 내려받으며, 호출을 새로 만들 때는 GPU가 없으면 느립니다.
+**DINOv2 영상 검색 + bge-reranker-v2-m3 LoRA 재정렬**(팀 보고서의 최종 구성)은 `eval/run_dinov2_bge_lora.py` 하나로 임베딩 → 학습 → 평가를 돌릴 수 있습니다(아래 "한 번에 실행하기"). 프레임 이미지(`data/frames/`)는 저장소에 있으므로 원본 영상은 필요 없습니다.
+시험한 환경: Windows 11, Python 3.10, RTX 3060 Laptop(6GB). 새 가상환경에서 `requirements.txt`만 설치해 아래 "실행 방법"의 4개 명령이 되는 것을 확인했습니다. 임베딩 계산·LoRA 학습에는 `requirements-models.txt`(torch, CUDA GPU)가 필요합니다. Mac/Linux는 시험하지 못했습니다.
+
+## 한 번에 실행하기: DINOv2 + bge LoRA
+```
+pip install -r requirements.txt -r requirements-models.txt   # GPU torch는 requirements-models.txt 첫머리 안내대로 먼저 설치
+python eval/run_dinov2_bge_lora.py                           # ① DINOv2 임베딩 ② fold별 LoRA 학습 ③ 검색 평가(학습 전·후)
+python eval/run_dinov2_bge_lora.py --with-qa                 # + ④ QA 평가(Claude 호출, ANTHROPIC_API_KEY 필요)
+```
+- ① `data/frame_embeddings_dinov2.npz`가 있으면 그대로 쓰고(저장소에 포함), 없거나 `--recompute-embeddings`면 `data/frames/`의 프레임 1364장에서 DINOv2-base(`facebook/dinov2-base`, 정사각 흰색 패딩, [CLS | 패치 평균] 1536차원)로 새로 계산합니다. 새로 계산한 값이 저장소의 npz와 같은 것을 확인했습니다(프레임별 코사인 유사도 최소 0.999998).
+- ② `finetune_reranker_pair.py --lr 1e-4 --epochs 4`: `data/pair_splits.csv`의 6 fold마다 bge-reranker-v2-m3에 LoRA를 학습합니다(CUDA GPU 필수, 어댑터는 `~/reranker_adapters`, 환경변수 `RERANKER_ADAPTER_DIR`로 바꿈). 이미 학습한 어댑터로 평가만 하려면 `--skip-train`.
+- ③ `evaluate_retrieval_qapair_reranker_kfold.py`를 학습 전(`ep0`)과 학습 후(`ep4`)에 대해 실행합니다(API 없음). 결과는 `results/retrieval_qapair_reranker_dinov2_bge-ft-lrpairq0.0001-ep{0,4}_top5_a0.5_qdesc_group_kfold.csv`입니다.
+- 걸린 시간(RTX 3060 Laptop 기준): 학습은 1에폭 약 6~7분이라 6 fold × 4에폭에 약 2.5시간, 검색 평가는 어댑터 하나에 약 25분입니다(학습 전·후 두 번). 전체를 처음부터 돌리면 약 3.5시간입니다.
+- `--lr`, `--epochs`로 다른 설정도 돌릴 수 있습니다. 보고서 값은 1e-4, 4에폭입니다.
 
 ## 실행 방법
 ```
-pip install -r requirements.txt       # 결과 확인에 필요한 패키지 4개
+pip install -r requirements.txt       # 결과 확인에 필요한 패키지 5개
 python eval/evaluate_retrieval.py     # 명세 ① 건물 검색 → results/retrieval_dinov2.csv
 python eval/evaluate_qa.py            # 명세 ② QA(예/아니오 + 주관식, 평가명세서 방식) → results/qa_summary_dinov2_claude-haiku-5-5_spec.csv
 python eval/make_report.py            # 슬라이드 42 양식 표와 예/아니오 혼동행렬 그림, _spec 기록 기준 (API 호출 없음)
@@ -23,9 +36,9 @@ python eval/make_report.py            # 슬라이드 42 양식 표와 예/아니
 같은 분할·지표·프롬프트로 부품만 바꿔 비교할 수 있게 두 곳을 열어 두었습니다. 결과를 낼 때는 **어느 부품이 바뀌었는지** 함께 적어 주세요.
 
 **① 다른 이미지 인코더** (`eval/image_embedding.py`)
-1. `image_embedding.py`의 `EVACLIP`처럼 `transform(이미지 경로 목록) -> (N, D) 단위벡터` 메서드를 가진 클래스를 만들고, `make_frame_embeddings.py`의 `EVACLIP()` 자리에 씁니다. 행마다 길이가 1이어야 합니다(평가가 내적을 코사인 유사도로 쓰며, 아니면 불러올 때 오류가 납니다).
+1. `image_embedding.py`의 `DINOv2`·`EVACLIP`처럼 `transform(이미지 경로 목록) -> (N, D) 단위벡터` 메서드를 가진 클래스를 만들고, `make_frame_embeddings.py`의 `ENCODERS`에 `--model` 이름으로 등록합니다. 행마다 길이가 1이어야 합니다(평가가 내적을 코사인 유사도로 쓰며, 아니면 불러올 때 오류가 납니다).
 2. 영상 파일을 `data/` 아래(하위 폴더 가능)에 둡니다. `make_frame_embeddings.py`가 영상에서 프레임을 영상 길이에 따라 10~20장(1초에 한 장 기준, 각 구간의 가운데) `data/frames/`에 뽑고 `data/frames.csv`를 만듭니다(둘 다 이미 있으면 다시 뽑지 않음). `pip install opencv-python`이 필요합니다.
-3. `python eval/make_frame_embeddings.py --name 이름` → `data/frame_embeddings_이름.npz`
+3. `python eval/make_frame_embeddings.py --model 모델이름 --name 이름` → `data/frame_embeddings_이름.npz`
 4. `python eval/evaluate_retrieval.py --embeddings 이름`, `python eval/evaluate_qa.py --embeddings 이름`
    새 임베딩 이름으로 `evaluate_qa.py`를 처음 돌리면 저장된 기록이 없어서 호출이 **새로 약 656건** 생깁니다(기본 생성기 Claude 기준 입력 약 57만 토큰, API 비용 발생). Oracle 호출은 임베딩과 무관하지만 기록이 이름별로 따로 저장되므로 다시 호출합니다.
 
@@ -33,7 +46,7 @@ python eval/make_report.py            # 슬라이드 42 양식 표와 예/아니
 1. `generate(system_prompt, user_prompt)`를 가진 클래스를 만들고 `make_generator`에 이름을 추가합니다(파일 맨 위 설명 참고). 로컬 모델은 `max_workers = 1`.
 2. `python eval/evaluate_qa.py --generator 이름`
 
-**아직 열려 있지 않은 것**: 사진을 입력으로 받는 재정렬기(지금은 질문과 설명만 받음), 학습 코드. 학습한 모델은 seed마다 train 영상으로만 따로 학습하고 val로만 설정을 골라야 합니다(test 영상은 어떤 seed의 학습에도 쓰지 않음).
+**아직 열려 있지 않은 것**: 사진을 입력으로 받는 재정렬기(지금은 질문과 설명만 받음). 재정렬기 LoRA 학습 코드는 `eval/finetune_reranker*.py`에 있습니다. 학습한 모델은 seed마다 train 영상으로만 따로 학습하고 val로만 설정을 골라야 합니다(test 영상은 어떤 seed의 학습에도 쓰지 않음).
 
 ## 코드 읽는 순서
 1. `eval/data_loading.py` — 파일 읽기 함수, 결과 파일 이름 규칙(`result_path`), `building_max_scores`(건물마다 가장 비슷한 프레임의 유사도). 모든 스크립트가 공통으로 씁니다.
@@ -41,14 +54,18 @@ python eval/make_report.py            # 슬라이드 42 양식 표와 예/아니
 3. `eval/evaluate_qa.py` — 위에서 아래로 읽으면 됩니다.
    `build_prompt`(프롬프트) → `building_probabilities`(사진 → 건물 확률) → `pick_description`(후보 중 설명 1개 선택) → `build_jobs`(oracle·echo 호출 목록) → `call_model`(생성기 한 건) → `run_calls`(병렬 호출과 기록 저장) → `summarize`(정확도·혼동행렬) → `main`.
 4. `eval/make_report.py` — 결과 파일을 표와 그림으로 정리합니다.
-5. 새 모델을 붙일 때: `eval/image_embedding.py`, `eval/make_frame_embeddings.py`, `eval/generators.py`.
+5. DINOv2 + bge LoRA 파이프라인: `eval/run_dinov2_bge_lora.py` → `finetune_reranker_pair.py`(학습) → `reranker.py`(어댑터 불러오기) → `evaluate_retrieval_qapair_reranker_kfold.py`(평가).
+6. 새 모델을 붙일 때: `eval/image_embedding.py`, `eval/make_frame_embeddings.py`, `eval/generators.py`.
 
 ## 폴더 구성
 | 위치 | 내용 |
 |---|---|
 | `eval/data_loading.py` | `data/`를 읽는 공통 함수, 결과 파일 이름 규칙, 건물별 최대 유사도 계산 |
-| `eval/image_embedding.py` | 이미지 인코더(EVA-CLIP). 새 인코더는 같은 형태의 클래스로 추가 |
-| `eval/make_frame_embeddings.py` | 영상 → 프레임 이미지·`data/frames.csv` → `data/frame_embeddings_<이름>.npz` |
+| `eval/image_embedding.py` | 이미지 인코더(`DINOv2` = 평가 기본 임베딩, `EVACLIP`). 새 인코더는 같은 형태의 클래스로 추가 |
+| `eval/make_frame_embeddings.py` | 영상 → 프레임 이미지·`data/frames.csv` → `data/frame_embeddings_<이름>.npz` (`--model dinov2` 또는 `evaclip`) |
+| `eval/run_dinov2_bge_lora.py` | DINOv2 임베딩 → fold별 bge LoRA 학습 → 검색 평가를 한 번에 실행 |
+| `eval/finetune_reranker_pair.py` | 영상 쌍 6-fold 재정렬기 LoRA 학습 (`data/pair_splits.csv`) |
+| `eval/evaluate_retrieval_qapair_reranker_kfold.py`, `eval/evaluate_qa_pair_kfold.py` | 6-fold 검색·QA 평가 (재정렬기 이름으로 학습 전·후 비교) |
 | `eval/generators.py` | 답변 생성기(Claude). 새 생성기를 `make_generator`에 추가 |
 | `eval/reranker.py` | bge-reranker-v2-m3로 질문–설명 관련도를 계산하는 `rerank_scores`와 0~1 정규화 `minmax` |
 | `eval/make_splits.py` | 영상 129개를 건물 비율을 유지해 train/val/test로 나눔(seed 0~3) |
@@ -144,31 +161,30 @@ test 영상마다 inside·outside 질문 2개(정답은 예/아니오). context�
 - temperature를 0으로 고정하지 못했고 같은 프롬프트로 반복 실행한 적도 없어서, 호출 무작위성에서 오는 오차는 재지 못했습니다. 위 표는 한 번 실행한 값입니다.
 
 ## 부록: 영상 쌍 6-fold와 fold별 학습 실험 (비공식)
-`video_pairs.xlsx`의 영상 쌍 282개(HEIC 제외)를 `eval/make_pair_splits.py`로 6 fold로 나눈 평가입니다(`data/pair_splits.csv`, 팀원 분할과 같은 파일). 흐름은 질의 사진 → DINOv2 영상별 최대 유사도 상위 5개 → 재정렬기로 설명 1개 → Claude입니다.
+`video_pairs.xlsx`의 영상 쌍 282개(HEIC 제외)를 `eval/make_pair_splits.py`로 **질의 영상 단위** 6 fold로 나눈 평가입니다(`data/pair_splits.csv`, 팀원 update3 분할과 같은 파일). 영상마다 test 질의가 되는 fold가 정확히 하나이고, 같은 group의 영상은 서로 다른 fold에 들어갑니다(test 질의 영상 fold별 19/20/20/20/20/20개, 합계 119개). 흐름은 질의 사진 → DINOv2 영상별 최대 유사도 상위 5개 → 재정렬기로 설명 1개 → Claude입니다.
 ```
 python eval/finetune_reranker_pair.py --lr 1e-4 --epochs 4                                   # fold마다 재정렬기 LoRA 학습 (--dry: 학습 질문 수만)
 python eval/train_projection_pair.py                                                         # fold마다 DINOv2 위 투영층 학습 (CPU 약 1분)
-python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpairg0.0001-ep4  # 검색 Hit@k·MRR (API 없음)
-python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpairg0.0001-ep4                    # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
-python eval/evaluate_qa_pair_kfold.py --embeddings dinov2proj-r32 --reranker bge-ft-lrpairg0.0001-ep4   # 투영층 + 재정렬기
+python eval/evaluate_retrieval_qapair_reranker_kfold.py --reranker bge-ft-lrpairq0.0001-ep4  # 검색 Hit@k·MRR (API 없음)
+python eval/evaluate_qa_pair_kfold.py --reranker bge-ft-lrpairq0.0001-ep4                    # QA (저장된 호출 기록이 있으면 새로 부르지 않음)
+python eval/evaluate_qa_pair_kfold.py --embeddings dinov2proj-r32 --reranker bge-ft-lrpairq0.0001-ep4   # 투영층 + 재정렬기
 python eval/evaluate_qa_pair_kfold.py --embeddings dinov2proj-r32 --no-rerank                           # 투영층만 (이미지 1위)
 ```
-- 누수 차단: fold마다 test 쌍의 영상(질의·지식), 그 영상들과 같은 group의 영상, 설명이 이들과 같은 영상은 학습에 쓰지 않습니다(재정렬기 `lrpairg…`, 투영층 모두). 이전 방식(`--keep-group-leak`, `lrpair…`)은 같은 group 영상을 빼지 않아 학습에 남은 질의 영상이 fold1 4개·fold2 1개·fold5 1개 있었습니다.
-- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`, fold 어댑터는 fp32로 계산)입니다. `--same-building 3`은 학습 오답 7개 중 3개를 같은 건물 다른 장소에서 뽑습니다.
-- 투영층: 고정된 DINOv2 임베딩 x에 `z = normalize(x + B·A·x)`(A 1536→32, B 32→1536, B는 0으로 시작해 학습 전 = DINOv2)를 fold마다 학습합니다. 같은 group의 다른 영상 프레임을 정답으로 하는 대조학습이고, 에폭은 학습 group 20%를 뗀 내부 검증으로 고릅니다(fold 1~6: 4/0/22/7/16/22). 결과 `data/frame_embeddings_dinov2proj-r32_fold<f>.npz`는 용량 때문에 올리지 않았고, 같은 명령으로 똑같이 다시 만들어집니다(seed = fold). 학습 0에폭(`--max-epochs 0`)으로 만든 임베딩이 DINOv2와 검색 순위가 같은 것을 확인했습니다.
+- 누수 차단(팀 공통 규칙, 코드의 `[LEAK-RULE]` 주석): fold마다 **test 질의 영상**은 학습 질의·정답·오답 어디에도 쓰지 않고, 질의나 지식이 test 질의 영상인 쌍도 뺍니다. 같은 group의 나머지 영상끼리의 쌍은 학습에 남습니다. 재정렬기 학습 질문은 fold별 384/372/372/372/376/376개(합계 2,252)입니다. 투영층도 test 질의 영상만 뺍니다.
+- 한계: 재정렬기 입력은 글뿐인데, test 질의 영상 119개 중 27개는 같은 fold에서 학습 질의로 남은 같은 group 영상과 설명이 완전히 같고, 72개는 문자 유사도(difflib) .9 이상입니다. 그래서 재정렬기 학습 효과에는 같은 설명을 학습에서 본 영향이 섞여 있을 수 있습니다.
+- 비교 기준은 같은 경로의 학습 전 어댑터(`ep0`, fold 어댑터는 fp32로 계산, 사전학습 bge와 같은 점수)입니다. 학습률·에폭은 test 결과를 보기 전에 이전 실험 값(1e-4, 4에폭)으로 정했습니다.
+- 투영층: 고정된 DINOv2 임베딩 x에 `z = normalize(x + B·A·x)`(A 1536→32, B 32→1536, B는 0으로 시작해 학습 전 = DINOv2)를 fold마다 학습합니다. 같은 group의 다른 영상 프레임을 정답으로 하는 대조학습이고, 에폭은 학습 group 20%를 뗀 내부 검증으로 고릅니다(fold 1~6: 0/0/22/54/37/13). fold 1·2는 0에폭이 골라져 DINOv2와 같습니다. 결과 `data/frame_embeddings_dinov2proj-r32_fold<f>.npz`는 용량 때문에 올리지 않았고, 같은 명령으로 똑같이 다시 만들어집니다(seed = fold).
 
-| 구성 (6 fold 평균) | Hit@1 | QA binary | QA sub |
-|---|---|---|---|
-| 이미지 1위만 (재정렬 없음) | .378 | .665 | .351 |
-| 재정렬기 학습 전(`ep0`) | .367 | .703 | .402 |
-| LoRA 4에폭, 이전 방식(`lrpair` ep4) | .379 | .705 | .424 |
-| 같은 건물 오답 3개, 이전 방식(`lrpairsb3` ep4) | .371 | .699 | .414 |
-| LoRA 4에폭, 누수 고친 방식(`lrpairg` ep4) | .375 | .701 | .423 |
-| 투영층만 (재정렬 없음) | .372 | .666 | .353 |
-| 투영층 + `lrpairg` ep4 | .372 | .703 | .434 |
+| 구성 (6 fold 평균) | Hit@1 | MRR | QA binary | QA sub |
+|---|---|---|---|---|
+| 이미지 1위만 (재정렬 없음) | .521 | .640 | .690 | .378 |
+| 투영층만 (재정렬 없음) | .515 | .633 | .700 | .383 |
+| 재정렬기 학습 전(`ep0`, 원래 팀 구성) | .490 | .625 | .719 | .416 |
+| LoRA 4에폭(`lrpairq` ep4) | .500 | .634 | .737 | .434 |
+| 투영층 + `lrpairq` ep4 | .496 | .624 | .739 | .430 |
 
-- 재정렬기 자체(이미지 1위만 → `ep0`)가 sub +5.1%p, binary +3.7%p로 가장 큰 차이를 냈습니다(둘 다 6 fold 모두 상승).
-- LoRA 학습(`ep0` → `lrpairg` ep4)은 sub +2.1%p(95% 구간 +0.7~+3.5, 5/6 fold), binary와 Hit@1은 차이가 없었습니다. 누수를 고쳐도 이전 방식(+2.2%p)과 같았습니다.
-- 투영층은 재정렬 없이는 차이가 없었고(sub +0.3%p, 구간 −0.5~+1.1), `lrpairg`와 함께 쓰면 sub +1.2%p(구간 +0.2~+2.3, 오른 fold 4개·같은 fold 1개·내린 fold 1개)였습니다. 오름폭의 대부분이 fold 6(+4.5%p)이고, 미리 정한 기준(6 fold 중 5개 이상 상승)에 하나 모자랍니다.
-- 95% 구간은 fold 안에서 질의 영상을 다시 뽑는 bootstrap입니다. 같은 test fold를 여러 방법에 반복해 쓴 결과이고, 질의끼리 완전히 독립이 아닙니다. Hit@1 차이는 모두 fold 사이 표준편차 안입니다.
-- 다른 이미지 인코더(`frame_embeddings_clip/siglip/dinov2-large.npz`, `results/kfold/retrieval_qapair_<이름>_group_kfold/`)는 DINOv2-base보다 나은 것이 없었습니다. 이 npz들은 현재 `eval/image_embedding.py`에 없는 인코더 코드로 만든 파일입니다.
+- 재정렬기 자체(이미지 1위만 → `ep0`)는 원래 팀 구성 요소입니다. sub +3.7%p(95% 구간 +1.2~+6.2, 6/6 fold 상승)지만 Hit@1은 −3.1%p(6/6 fold 하락)였습니다.
+- LoRA 학습(`ep0` → `lrpairq` ep4): binary +1.8%p(구간 +0.1~+3.4, 4/6 fold), sub +1.8%p(구간 +0.2~+3.6, 5/6 fold). Hit@1은 +1.0%p(구간 −2.0~+3.9)로 차이가 없었고, 고른 영상의 건물이 맞는 비율이 +4.7%p(구간 +2.6~+7.1, 6/6 fold)로 가장 뚜렷하게 올랐습니다. 특정 영상으로 쏠리지 않았습니다(고른 영상 126→127종). 다만 구간 하한이 0에 가깝고, 오르고 내린 질의 영상 수의 부호 검정은 sub 17 대 11(p ≈ .34), binary 26 대 16(p ≈ .16)이라 QA 향상의 근거는 약합니다(건물 정답은 47 대 19, p ≈ .001).
+- 투영층은 재정렬 없이(sub +0.5%p, 구간 −1.3~+2.2), `lrpairq`와 함께(ep4 대비 sub −0.4%p, 구간 −1.9~+1.2) 모두 차이가 없었습니다. fold 1·2는 투영층이 학습되지 않아 결과가 같고, 나머지 4개 fold도 오르내림이 섞였습니다.
+- 95% 구간은 fold 안에서 질의 영상을 다시 뽑는 bootstrap(2,000회)입니다. 같은 test fold를 여러 방법에 반복해 쓴 결과이고, 질의끼리 완전히 독립이 아닙니다. QA는 Claude를 한 번 호출한 결과입니다.
+- 이전 분할(쌍 단위, 누수 규칙 `lrpair`·`lrpairg`)의 결과는 `results/pair_split_v1/`에 있고 코드는 git `15c4a53`에 있습니다. 분할이 달라 위 표와 직접 비교할 수 없습니다. 다른 이미지 인코더(clip·siglip·dinov2-large) 비교도 이전 분할에서만 했습니다(`results/pair_split_v1/kfold/`, DINOv2-base보다 나은 것이 없었음).
